@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>咖啡因攝取追蹤器</title>
+    <style>
+        :root {
+            --primary-brown: #6F4E37;
+            --safe-green: #2ECC71;
+            --warning-orange: #F39C12;
+            --danger-red: #E74C3C;
+            --light-bg: #F5F5F5;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--light-bg);
+            display: flex;
+            justify-content: center;
+            padding: 20px;
+            margin: 0;
+        }
+
+        .container {
+            background: white;
+            padding: 2rem;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 450px;
+        }
+
+        h1 {
+            color: var(--primary-brown);
+            text-align: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .status-card {
+            text-align: center;
+            padding: 1.5rem;
+            border-radius: 10px;
+            background: var(--safe-green);
+            color: white;
+            transition: background 0.5s ease;
+            margin-bottom: 1.5rem;
+        }
+
+        #total-display {
+            font-size: 3rem;
+            font-weight: bold;
+            display: block;
+        }
+
+        .input-section {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        select, input, button {
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+            font-size: 16px;
+        }
+
+        button {
+            background-color: var(--primary-brown);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            transition: opacity 0.2s;
+        }
+
+        button:hover { opacity: 0.9; }
+
+        .history {
+            margin-top: 20px;
+            border-top: 1px solid #eee;
+            padding-top: 10px;
+        }
+
+        .history-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px dotted #eee;
+            font-size: 14px;
+        }
+
+        .clear-btn {
+            background-color: transparent;
+            color: #888;
+            font-size: 12px;
+            margin-top: 10px;
+            text-decoration: underline;
+            border: none;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Caffeine Tracker</h1>
+    
+    <div id="status-box" class="status-card">
+        <span id="total-display">0</span>
+        <span id="unit">mg / 今日總攝取</span>
+        <p id="health-advice" style="margin: 5px 0 0 0; font-size: 14px;">量值安全</p>
+    </div>
+
+    <div class="input-section">
+        <label for="drink-type">選擇飲品：</label>
+        <select id="drink-type">
+            <option value="95">美式咖啡 (中杯) ~95mg</option>
+            <option value="150">拿鐵/卡布奇諾 (大杯) ~150mg</option>
+            <option value="60">濃縮咖啡 (Espresso) ~60mg</option>
+            <option value="45">紅茶 (300ml) ~45mg</option>
+            <option value="25">綠茶 (300ml) ~25mg</option>
+            <option value="35">可樂 (330ml) ~35mg</option>
+            <option value="80">提神飲料 (250ml) ~80mg</option>
+            <option value="custom">自定義量值</option>
+        </select>
+
+        <input type="number" id="custom-mg" placeholder="輸入咖啡因 mg" style="display: none;">
+        
+        <button onclick="addCaffeine()">加入今日清單</button>
+    </div>
+
+    <div class="history">
+        <strong>今日記錄：</strong>
+        <div id="log-list"></div>
+        <button class="clear-btn" onclick="clearData()">歸零/重設今日記錄</button>
+    </div>
+</div>
+
+<script>
+    let totalCaffeine = 0;
+    let log = [];
+
+    // 初始化載入
+    window.onload = () => {
+        const savedData = localStorage.getItem('caffeine_log');
+        if (savedData) {
+            log = JSON.parse(savedData);
+            calculateTotal();
+            renderLog();
+        }
+    };
+
+    // 監聽選單變化
+    document.getElementById('drink-type').addEventListener('change', function() {
+        const customInput = document.getElementById('custom-mg');
+        customInput.style.display = this.value === 'custom' ? 'block' : 'none';
+    });
+
+    function addCaffeine() {
+        const select = document.getElementById('drink-type');
+        const customInput = document.getElementById('custom-mg');
+        const now = new Date();
+        const timeStr = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+        
+        let mg = 0;
+        let name = "";
+
+        if (select.value === 'custom') {
+            mg = parseInt(customInput.value) || 0;
+            name = "自定義飲品";
+        } else {
+            mg = parseInt(select.value);
+            name = select.options[select.selectedIndex].text.split(' ~')[0];
+        }
+
+        if (mg <= 0) return;
+
+        log.push({ name, mg, time: timeStr });
+        saveAndRefresh();
+        customInput.value = "";
+    }
+
+    function calculateTotal() {
+        totalCaffeine = log.reduce((sum, item) => sum + item.mg, 0);
+        const display = document.getElementById('total-display');
+        const statusBox = document.getElementById('status-box');
+        const advice = document.getElementById('health-advice');
+        
+        display.innerText = totalCaffeine;
+
+        // 健康狀態顏色切換
+        if (totalCaffeine <= 300) {
+            statusBox.style.background = "#2ECC71"; // 安全
+            advice.innerText = "量值安全";
+        } else if (totalCaffeine <= 400) {
+            statusBox.style.background = "#F39C12"; // 警告
+            advice.innerText = "接近每日上限 (400mg)";
+        } else {
+            statusBox.style.background = "#E74C3C"; // 超標
+            advice.innerText = "已超過建議上限！";
+        }
+    }
+
+    function renderLog() {
+        const listDiv = document.getElementById('log-list');
+        listDiv.innerHTML = log.map((item, index) => `
+            <div class="history-item">
+                <span>${item.time} - ${item.name}</span>
+                <span>${item.mg} mg</span>
+            </div>
+        `).reverse().join(''); // 最新的在上面
+    }
+
+    function saveAndRefresh() {
+        localStorage.setItem('caffeine_log', JSON.stringify(log));
+        calculateTotal();
+        renderLog();
+    }
+
+    function clearData() {
+        if (confirm("確定要清除今日所有記錄嗎？")) {
+            log = [];
+            saveAndRefresh();
+        }
+    }
+</script>
+
+</body>
+</html>
